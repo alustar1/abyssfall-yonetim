@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com; style-src 'self'; img-src 'self' data:; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://zindan-e9327.firebaseapp.com; base-uri 'none'; form-action 'none'">
+<title>Abyssfall Yönetim</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="gate">
+  <h1>Abyssfall Yönetim</h1>
+  <p id="gateText">Yetkili Google hesabınla giriş yap.</p>
+  <button id="login" class="main">Google ile giriş yap</button>
+</section>
+<div id="app" hidden>
+  <header>
+    <strong>Abyssfall</strong>
+    <nav id="tabs"></nav>
+    <span id="who"></span>
+    <button id="logout">Çıkış</button>
+  </header>
+  <main id="view"></main>
+</div>
+<dialog id="ask"><p id="askText"></p><div class="row"><button id="askNo">Vazgeç</button><button id="askYes" class="main">Onayla</button></div></dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
