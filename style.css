@@ -30,7 +30,18 @@ main{max-width:1180px;margin:0 auto;padding:16px;display:grid;gap:16px}
 textarea{width:100%;min-height:80px;resize:vertical}
 .bar{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;margin:6px 0;font-size:14px}
 .bar i{display:block;height:10px;border-radius:5px;background:var(--gold);min-width:2px}
-.scroll{overflow-x:auto}
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;height:150px}
+.days>div{display:flex;flex-direction:column;justify-content:flex-end;min-width:0;height:100%}
+.days i{display:block;background:var(--gold);border-radius:3px 3px 0 0;min-height:2px;flex:0 1 auto}
+.days span{font-size:10px;color:var(--dim);text-align:center;line-height:18px}
+.stack>.check,.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--text)}.check input{min-height:0;width:20px;height:20px}
+.switch{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center}
+.link{background:none;border:0;padding:0;min-height:0;color:var(--gold);text-decoration:underline}
+.end{margin-top:12px}
+.wrap,.facts td{white-space:pre-line;min-width:180px;overflow-wrap:anywhere}
+ul{margin:0;padding-left:20px;font-size:14px}
+select[size]{width:100%;min-height:190px}
+.scroll{overflow:auto;max-height:70vh}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--dim);font-weight:500}
