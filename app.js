@@ -88,7 +88,7 @@ onAuthStateChanged(auth, async user => {
 });
 
 // ---------- tabs ----------
-const TABS = { stats: ['Genel', stats], players: ['Oyuncular', list], gift: ['Toplu gönderim', gift], live: ['Sunucu', live], market: ['Pazar', market], bans: ['Uzaklaştırılanlar', bans], admins: ['Yöneticiler', admins], log: ['Kayıtlar', log] };
+const TABS = { stats: ['Genel', stats], players: ['Oyuncular', list], gift: ['Toplu gönderim', gift], live: ['Sunucu', live], market: ['Pazar', market], bans: ['Uzaklaştırılanlar', bans], admins: ['Yöneticiler', admins], bugs: ['Hata bildirimleri', bugs], log: ['Kayıtlar', log] };
 let tab, watching = [];
 /** Everything on a page is live: the page's listeners end when it is left. */
 const quiet = () => { watching.forEach(stop => stop()); watching = []; };
@@ -558,6 +558,41 @@ async function bans() {
     body.replaceChildren(...rows.map(r => el('tr', {}, el('td', {}, el('button', { className: 'link', onclick: () => open('detail', r.uid) }, players.find(p => p.uid === r.uid)?.name || r.name || r.uid)), el('td', { className: 'wrap' }, r.banText || '-'), el('td', {}, when(r.banAt)), el('td', {}, r.banUntil ? when(r.banUntil) : 'süresiz'), el('td', { className: 'dim' }, r.banBy || '-'), el('td', {}, el('button', { onclick: free(r) }, 'Kaldır')))));
   });
   return card('Uzaklaştırılanlar', note, el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Oyuncu', 'Neden', 'Başlangıç', 'Bitiş', 'Yönetici', ''].map(h => el('th', {}, h)))), body)));
+}
+
+// ---------- bug reports ----------
+async function bugs() {
+  await load();
+  const find = el('input', { type: 'search', placeholder: 'Yazı, oyuncu, cihaz ya da sürüm', oninput: () => draw() });
+  const which = el('select', { onchange: () => draw() }, [['open', 'Bekleyenler'], ['done', 'Çözülenler'], ['all', 'Hepsi']].map(([v, n]) => el('option', { value: v }, n)));
+  const note = el('p', { className: 'dim' }), body = el('div'), shown = new Set();
+  let rows = [];
+  const mark = (r, open) => act(async () => {
+    const b = writeBatch(db);
+    b.set(doc(db, 'bugs', r.id), { open, doneBy: auth.currentUser.email, doneAt: now() }, { merge: true });
+    b.set(...logEntry(open ? 'Hata bildirimi yeniden açıldı' : 'Hata bildirimi çözüldü', (r.name || r.by) + ' · ' + r.text.slice(0, 60), r.by));
+    await b.commit();
+  });
+  const wipe = r => act(async () => {
+    if (!await ask('Bu bildirim kalıcı olarak silinsin mi?')) return;
+    const b = writeBatch(db); b.delete(doc(db, 'bugs', r.id)); b.set(...logEntry('Hata bildirimi silindi', (r.name || r.by) + ' · ' + r.text.slice(0, 60), r.by)); await b.commit(); toast('Silindi.');
+  });
+  function draw() {
+    const q = find.value.trim().toLocaleLowerCase('tr');
+    const list = rows.filter(r => which.value === 'all' || r.open === (which.value === 'open')).filter(r => !q || [r.text, r.name, r.device, r.version, r.place, r.hero].some(x => String(x || '').toLocaleLowerCase('tr').includes(q)));
+    note.textContent = rows.filter(r => r.open).length + ' bekleyen, ' + rows.length + ' toplam (son 500)';
+    body.replaceChildren(...list.map(r => {
+      const info = el('details', { className: 'info', open: shown.has(r.id), ontoggle: e => e.currentTarget.open ? shown.add(r.id) : shown.delete(r.id) }, el('summary', {}, 'Teknik bilgiler'), el('pre', {}, r.info || ''));
+      return el('article', { className: r.open ? 'bug' : 'bug done' },
+        el('p', { className: 'dim' }, when(r.at) + ' · ', el('button', { className: 'link', onclick: () => open('detail', r.by) }, players.find(p => p.uid === r.by)?.name || r.name || r.by), ' · ' + [r.hero, r.place, r.device, 'sürüm ' + r.version].filter(Boolean).join(' · ')),
+        el('p', { className: 'say' }, r.text), info,
+        r.open ? null : el('p', { className: 'dim' }, 'Çözüldü: ' + (r.doneBy || '-') + ' · ' + when(r.doneAt)),
+        el('div', { className: 'row' }, el('button', { className: r.open ? 'main' : '', onclick: mark(r, !r.open) }, r.open ? 'Çözüldü' : 'Yeniden aç'),
+          el('button', { onclick: act(async () => { await navigator.clipboard.writeText(r.text + '\n\n' + r.info); toast('Kopyalandı.'); }) }, 'Kopyala'), el('button', { className: 'bad', onclick: wipe(r) }, 'Sil')));
+    }), ...(list.length ? [] : [el('p', { className: 'dim' }, 'Bildirim yok.')]));
+  }
+  watch(query(collection(db, 'bugs'), orderBy('at', 'desc'), limit(500)), snap => { rows = snap.docs.map(d => ({ id: d.id, ...d.data() })); draw(); });
+  return card('Hata bildirimleri', note, el('div', { className: 'row' }, field('Göster', which), field('Ara', find)), body);
 }
 
 // ---------- admins and log ----------
