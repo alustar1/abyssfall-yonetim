@@ -32,7 +32,9 @@ textarea{width:100%;min-height:80px;resize:vertical}
 .bar i{display:block;height:10px;border-radius:5px;background:var(--gold);min-width:2px}
 .days{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;height:150px}
 .days>div{display:flex;flex-direction:column;justify-content:flex-end;min-width:0;height:100%}
-.days i{display:block;background:var(--gold);border-radius:3px 3px 0 0;min-height:2px;flex:0 1 auto}
+.days b{display:flex;align-items:flex-end;gap:1px;flex:1 1 auto;min-height:0}
+.days i{display:block;background:var(--gold);border-radius:3px 3px 0 0;min-height:2px;flex:1 1 0}
+.days i.hero{opacity:.45}
 .days span{font-size:10px;color:var(--dim);text-align:center;line-height:18px}
 .stack>.check,.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--text)}.check input{min-height:0;width:20px;height:20px}
 .switch{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center}
@@ -59,3 +61,9 @@ dialog::backdrop{background:#000a}
 .bug .say { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05em; }
 .bug pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .bug .row { margin-top: 8px; }
+
+/* Drop rates */
+.wide{grid-column:1/-1}
+.scroll.tall{max-height:46vh}
+.row.tight{flex-wrap:nowrap;gap:4px}
+.row.tight button{min-width:44px}

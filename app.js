@@ -3,7 +3,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import { getFirestore, doc, getDocs, setDoc, deleteDoc, collection, collectionGroup, query, orderBy, limit, where, onSnapshot, runTransaction, writeBatch } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
-import { OWN, GOODS, SLOTS, RARITIES, VERSION } from './catalog.js';
+import { OWN, GOODS, SLOTS, RARITIES, LEGENDS, VERSION } from './catalog.js';
 
 const fb = initializeApp({
   apiKey: 'AIzaSyAWqFugXE3cPQNL5pj2Txq8WYem8umUjwA',
@@ -146,14 +146,22 @@ async function stats() {
   draw(); onPlayers = draw;
   return box;
 }
+/** The heroes an account played, newest day first. A game older than 2026-12-30 sends no list: its last hero stands in. */
+function heroDays(p) {
+  const rows = String(p.hdays || '').split(';').filter(Boolean).map(r => { const [d, name, hero, level] = r.split('|'); return { d, name, hero, level: +level || 0, uid: p.uid, email: p.email }; });
+  return rows.length || !p.last || !p.name ? rows : [{ d: day(p.last), name: p.name, hero: p.hero, level: p.level || 0, uid: p.uid, email: p.email }];
+}
+const mailOf = uid => players.find(p => p.uid === uid)?.email || 'misafir';
+
 function numbers(ps) {
   const t = now(), days = n => new Set(Array.from({ length: n }, (_, i) => day(t - i * 86400)));
   const played = p => String(p.days || '').split(',').filter(Boolean);
   const active = n => { const s = days(n); return ps.filter(p => played(p).some(d => s.has(d))).length; };
+  const heroRows = ps.flatMap(heroDays), chars = n => { const s = days(n); return new Set(heroRows.filter(r => s.has(r.d)).map(r => r.uid + '|' + r.name + '|' + r.hero)).size; };
   // Came back exactly n days after the first day, among players old enough for that.
   const kept = n => { const old = ps.filter(p => p.first && t - p.first > (n + 1) * 86400 && t - p.first < 40 * 86400); return old.length ? '%' + Math.round(100 * old.filter(p => played(p).includes(day(p.first + n * 86400))).length / old.length) : '-'; };
   const sessions = ps.reduce((a, p) => a + (p.sessions || 0), 0), seconds = ps.reduce((a, p) => a + (p.seconds || 0), 0);
-  const nums = [['Çevrimiçi', ps.filter(online).length], ['Toplam oyuncu', ps.length], ['Bugün', active(1)], ['Son 7 gün', active(7)], ['Son 30 gün', active(30)],
+  const nums = [['Çevrimiçi', ps.filter(online).length], ['Toplam oyuncu', ps.length], ['Bugün giren hesap', active(1)], ['Bugün giren karakter', chars(1)], ['7 gün, hesap', active(7)], ['7 gün, karakter', chars(7)], ['30 gün, hesap', active(30)], ['30 gün, karakter', chars(30)],
     ['Yeni (7 gün)', ps.filter(p => t - (p.first || 0) < 7 * 86400).length], ['Ertesi gün dönen', kept(1)], ['7. gün dönen', kept(7)],
     ['Ortalama oturum', sessions ? Math.round(seconds / sessions / 60) + ' dk' : '-'], ['Satın alan', ps.filter(p => p.buys).length]];
   const quitPlace = new Map(), quitLevel = new Map(), deathPlace = new Map(), deathLevel = new Map(), reached = new Map(), packs = new Map(), heroes = new Map();
@@ -169,13 +177,17 @@ function numbers(ps) {
   // The last 30 days, one bar a day.
   const daily = new Map(Array.from({ length: 30 }, (_, i) => [day(t - (29 - i) * 86400), 0]));
   for (const p of ps) for (const d of played(p)) if (daily.has(d)) daily.set(d, daily.get(d) + 1);
-  const most = Math.max(1, ...daily.values());
-  const chart = el('div', { className: 'days' }, [...daily].map(([d, n]) => { const i = el('i'); i.style.height = 100 * n / most + '%'; return el('div', { title: `${d.slice(6)}.${d.slice(4, 6)}: ${n} oyuncu` }, i, el('span', {}, d.slice(6))); }));
+  const dailyHeroes = new Map([...daily.keys()].map(d => [d, heroRows.filter(r => r.d === d).length]));
+  const today = heroRows.filter(r => r.d === day(t)).sort((a, b) => b.level - a.level);
+  const most = Math.max(1, ...daily.values(), ...dailyHeroes.values());
+  const chart = el('div', { className: 'days' }, [...daily].map(([d, n]) => { const i = el('i'), h = el('i', { className: 'hero' }), m = dailyHeroes.get(d); i.style.height = 100 * n / most + '%'; h.style.height = 100 * m / most + '%'; return el('div', { title: `${d.slice(6)}.${d.slice(4, 6)}: ${n} hesap, ${m} karakter` }, el('b', {}, i, h), el('span', {}, d.slice(6))); }));
   const here = ps.filter(online), spots = new Map(), versions = new Map(), devices = new Map();
   for (const p of here) count(spots, place(p));
   for (const p of ps) if (t - (p.last || 0) < 30 * 86400) { count(versions, p.version); count(devices, p.platform); }
   return [card(null, el('p', { className: 'on' }, '● Canlı: sayılar kendiliğinden yenilenir'), el('div', { className: 'nums' }, nums.map(([k, v]) => el('div', {}, el('b', {}, String(v)), el('span', {}, k))))),
-    card('Günlük oyuncu (30 gün)', chart),
+    card('Günlük giriş (30 gün)', el('p', { className: 'dim' }, 'Parlak çubuk hesap, soluk çubuk karakter sayısı. Bir hesap aynı gün iki karakterle girerse 1 hesap, 2 karakter sayılır.'), chart),
+    card(`Bugün giren karakterler (${today.length})`, el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Karakter', 'E-posta', 'Sınıf', 'Seviye'].map(h => el('th', {}, h)))),
+      el('tbody', {}, today.slice(0, 200).map(r => el('tr', {}, el('td', {}, el('button', { className: 'link', onclick: () => open('detail', r.uid) }, r.name)), el('td', {}, r.email || 'misafir'), el('td', {}, r.hero), el('td', {}, String(r.level)))))))),
     el('div', { className: 'two' },
       card('Şu an neredeler', bars(spots)),
       card('Sürümler', el('p', { className: 'dim' }, 'Son 30 günde girenler'), bars(versions)),
@@ -208,12 +220,12 @@ async function list() {
     const hit = players.filter(p => (q ? [p.name, p.email, p.uid].some(x => tr(x).includes(q)) : test[only.value](p)) && (!cls.value || p.hero === cls.value)).sort((a, b) => (b[order.value] || 0) - (a[order.value] || 0));
     note.textContent = hit.length > 200 ? hit.length + ' oyuncudan ilk 200 gösteriliyor. Aramayı daralt.' : hit.length + ' oyuncu';
     body.replaceChildren(...hit.slice(0, 200).map(p => el('tr', { className: 'pick', tabIndex: 0, ...pick(p) },
-      el('td', {}, p.name || 'İsimsiz'), el('td', {}, p.hero || '-'), el('td', {}, String(p.level || 0)), el('td', { className: online(p) ? 'on' : '' }, online(p) ? '● ' + place(p) : ago(p.last || 0)),
-      el('td', {}, num(p.gems)), el('td', {}, num(p.gold)), el('td', {}, Math.round((p.seconds || 0) / 3600) + ' sa'), el('td', {}, p.email || 'misafir'), el('td', {}, p.version || '-'))));
+      el('td', {}, p.name || 'İsimsiz'), el('td', {}, p.email || 'misafir'), el('td', {}, p.hero || '-'), el('td', {}, String(p.level || 0)), el('td', { className: online(p) ? 'on' : '' }, online(p) ? '● ' + place(p) : ago(p.last || 0)),
+      el('td', {}, num(p.gems)), el('td', {}, num(p.gold)), el('td', {}, Math.round((p.seconds || 0) / 3600) + ' sa'), el('td', {}, p.version || '-'))));
   }
   draw(); onPlayers = draw;
   return card('Oyuncular', el('div', { className: 'row' }, field('Ara', find), field('Göster', only), field('Sınıf', cls), field('Sırala', order)), note,
-    el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Ad', 'Sınıf', 'Seviye', 'Nerede', 'Elmas', 'Altın', 'Süre', 'E-posta', 'Sürüm'].map(h => el('th', {}, h)))), body)));
+    el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Ad', 'E-posta', 'Sınıf', 'Seviye', 'Nerede', 'Elmas', 'Altın', 'Süre', 'Sürüm'].map(h => el('th', {}, h)))), body)));
 }
 const num = n => n == null ? '-' : Number(n).toLocaleString('tr-TR');
 
@@ -304,6 +316,7 @@ async function detail(uid) {
   function drawPlayer() {
     const p = me();
     head.replaceChildren(el('h2', {}, name() + (p.hero ? ` · ${p.hero} Sv ${p.level}` : '')),
+      el('p', { className: 'dim' }, p.email || 'misafir'),
       el('p', { className: online(p) ? 'on' : 'dim' }, online(p) ? '● Çevrimiçi · ' + place(p) : 'Çevrimdışı · ' + ago(p.last || 0)),
       ...((p.push || 0) < PUSH ? [el('p', { className: 'off' }, 'Oyunu eski sürüm. Hediyeler birkaç dakikada ulaşır, mesaj ve çıkarma çalışmaz.')] : []));
     const rows = [['Elmas', num(p.gems)], ['Altın', num(p.gold)], ['Ruh', num(p.souls)], ['Ayna Taşı / Kırığı', num(p.mirrors) + ' / ' + num(p.shards)], ['Boş pasif puan', cell(p.passive)], ['Can', num(p.hpmax)], ['Çantadaki eşya', cell(p.bag)],
@@ -441,10 +454,46 @@ async function gift() {
 
 // ---------- server ----------
 const SECTIONS = { auction: 'Müzayede', trade: 'Oyuncular arası takas', party: 'Parti ekranı', store: 'Mağaza' };
+/** Everything a rate can be set for: the panel's goods, then gear by slot, rarity and name. */
+const DROPS = [...GOODS, ['map|', 'Atlas haritası', 'Harita'], ['jewel|', 'Mücevher', 'Diğer'], ['tablet|', 'Tablet', 'Diğer'], ['stone|0', 'Ayna Taşı', 'Diğer'], ['stone|1', 'Ayna Kırığı', 'Diğer'], ['gold|', 'Altın', 'Diğer'],
+  ...SLOTS.map((n, i) => ['slot|' + i, 'Her ' + n, 'Ekipman türü']), ...RARITIES.map((n, i) => ['rarity|' + i, 'Her ' + n + ' ekipman', 'Ekipman derecesi']), ...LEGENDS.map(n => ['legend|' + n, n, 'Adlı efsane'])];
+const readDrops = text => new Map(String(text || '').split(';').filter(Boolean).map(x => { const i = x.lastIndexOf(':'); return [x.slice(0, i), +x.slice(i + 1)]; }));
+const STEPS = [0, 10, 25, 50, 75, 100, 125, 150, 200, 300, 500, 750, 1000];
+
+/** Shuts, opens, raises or lowers the fall of any item. The rates live in live/config, which every running game listens to. */
+function dropCard(save) {
+  let rates = new Map();
+  const find = el('input', { type: 'search', placeholder: 'Eşya adı', oninput: () => draw() });
+  const group = el('select', { onchange: () => draw() }, options([['set', 'Değiştirilmiş olanlar'], ['', 'Bütün eşyalar'], ...[...new Set(DROPS.map(d => d[2]))].map(g => [g, g])]));
+  const body = el('tbody'), note = el('p', { className: 'dim' });
+  const put = (key, name, pct) => act(async () => {
+    const next = new Map(rates); pct === 100 ? next.delete(key) : next.set(key, pct);
+    await save({ drops: [...next].map(([k, v]) => k + ':' + v).join(';') }, `Düşme oranı · ${name} · ` + (pct ? '%' + pct : 'kapalı'));
+  });
+  function draw() {
+    const q = tr(find.value.trim());
+    const hit = DROPS.filter(([k, n, g]) => q ? tr(n).includes(q) : group.value === 'set' ? rates.has(k) : !group.value || g === group.value);
+    note.textContent = hit.length ? hit.length + ' eşya' : q ? 'Bu adda eşya yok' : 'Değiştirilmiş oran yok. Eşya ara ya da tür seç.';
+    body.replaceChildren(...hit.slice(0, 200).map(([k, n, g]) => {
+      const v = rates.get(k) ?? 100, less = [...STEPS].reverse().find(s => s < v), more = STEPS.find(s => s > v);
+      return el('tr', {}, el('td', {}, n), el('td', { className: 'dim' }, g), el('td', { className: v === 0 ? 'off' : v === 100 ? 'dim' : 'on' }, v === 0 ? 'kapalı' : v === 100 ? 'normal' : '%' + v),
+        el('td', {}, el('div', { className: 'row tight' }, el('button', { className: v ? 'bad' : 'main', onclick: put(k, n, v ? 0 : 100) }, v ? 'Kapat' : 'Aç'),
+          el('button', { disabled: !less, title: 'Azalt', onclick: put(k, n, less) }, '−'), el('button', { disabled: more == null, title: 'Artır', onclick: put(k, n, more) }, '+'),
+          el('button', { disabled: v === 100, onclick: put(k, n, 100) }, 'Normal'))));
+    }));
+  }
+  const reset = act(async () => { if (rates.size && await ask('Bütün düşme oranları normale dönsün mü?')) await save({ drops: '' }, 'Düşme oranları sıfırlandı'); });
+  const box = card('Eşya düşme oranları', el('p', { className: 'dim' }, 'Değişiklik oyundaki herkese hemen ulaşır, çıkıp girmek gerekmez. %100 oyunun kendi oranıdır, kapalı eşya hiç düşmez. Mağaza, müzayede ve hediyeler etkilenmez.'),
+    el('div', { className: 'row' }, field('Ara', find), field('Göster', group), el('button', { onclick: reset }, 'Hepsini normale al')), note, el('div', { className: 'scroll tall' }, el('table', {}, body)));
+  box.classList.add('wide'); box.show = text => { rates = readDrops(text); draw(); };
+  return box;
+}
+
 async function live() {
   const ref = doc(db, 'live', 'config');
   let c = {};
   const save = async (data, what) => { const b = writeBatch(db); b.set(ref, data, { merge: true }); b.set(...logEntry(what)); await b.commit(); toast('Kaydedildi. Oyundaki herkese şu an ulaştı.'); };
+  const drops = dropCard(save);
   const local = s => new Date(s * 1000 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
   const running = () => (c.eventUntil || 0) > now() && (c.xpPct || c.dropPct || c.goldPct);
 
@@ -492,6 +541,7 @@ async function live() {
     sections.replaceChildren(...Object.entries(SECTIONS).map(([k, t]) => el('div', { className: 'switch' }, el('span', {}, t), el('span', { className: off.has(k) ? 'off' : 'on' }, off.has(k) ? 'kapalı' : 'açık'),
       el('button', { onclick: act(async () => { if (!await ask(`${t} ${off.has(k) ? 'açılsın' : 'kapatılsın'} mı?`)) return; const n = new Set(off); off.has(k) ? n.delete(k) : n.add(k); await save({ off: [...n].join(',') }, `${t} ${off.has(k) ? 'açıldı' : 'kapatıldı'}`); }) }, off.has(k) ? 'Aç' : 'Kapat'))));
     evState.className = running() ? 'on' : 'dim'; evState.textContent = running() ? `Kayıtlı: +%${c.xpPct || 0} deneyim, +%${c.dropPct || 0} düşme, +%${c.goldPct || 0} altın, ${when(c.eventFrom)} - ${when(c.eventUntil)}` : 'Etkinlik yok'; evStop.hidden = !running();
+    drops.show(c.drops);
     const newsOn = (c.newsUntil || 0) > now() && c.newsText;
     newsState.className = newsOn ? 'on' : 'dim'; newsState.textContent = newsOn ? `Yayında: ${c.newsText} (bitiş ${when(c.newsUntil)})` : 'Yayında duyuru yok'; hush.hidden = !newsOn;
     if (first) { // what somebody is typing is never overwritten
@@ -501,7 +551,7 @@ async function live() {
     done();
   }, e => { failed(e); fail(e); })));
 
-  return el('div', { className: 'two' },
+  return el('div', { className: 'two' }, drops,
     card('Sunucu', el('div', { className: 'stack' }, state, field('Kapalıyken görünecek yazı', text), flipper)),
     card('Bölümler', el('p', { className: 'dim' }, 'Sorun çıkan bir bölümü oyunu kapatmadan durdurur. Satılan ilanların kazancı kapalıyken de alınır.'), sections),
     card('Etkinlik', el('div', { className: 'stack' }, evState, field('Ad', ename), el('div', { className: 'row' }, field('Deneyim +%', xp), field('Eşya düşmesi +%', dropp), field('Altın +%', gold)), el('div', { className: 'row' }, field('Başlangıç', from), field('Bitiş', until)),
@@ -518,7 +568,7 @@ async function market() {
   const state = el('select', { onchange: () => draw() }, options([['open', 'Satışta'], ['sold', 'Satılmış'], ['cancelled', 'Kaldırılmış'], ['', 'Hepsi']])), find = el('input', { type: 'search', placeholder: 'Eşya ya da satıcı', oninput: () => draw() });
   const body = el('tbody'), note = el('p', { className: 'dim' });
   let lots = [];
-  const who = uid => players.find(p => p.uid === uid)?.name || (uid ? uid.slice(0, 8) : '-');
+  const who = uid => { const p = players.find(x => x.uid === uid); return p?.name ? p.name + (p.email ? ' · ' + p.email : '') : uid ? uid.slice(0, 8) : '-'; };
   const off = l => act(async () => {
     const seller = players.find(p => p.uid === l.seller) || { uid: l.seller, name: l.sellerName };
     if (!((seller.push || 0) >= PUSH)) return toast('Satıcının oyunu eski sürüm: eşyası geri verilemez, ilan kaldırılamaz.');
@@ -584,7 +634,7 @@ async function bugs() {
     body.replaceChildren(...list.map(r => {
       const info = el('details', { className: 'info', open: shown.has(r.id), ontoggle: e => e.currentTarget.open ? shown.add(r.id) : shown.delete(r.id) }, el('summary', {}, 'Teknik bilgiler'), el('pre', {}, r.info || ''));
       return el('article', { className: r.open ? 'bug' : 'bug done' },
-        el('p', { className: 'dim' }, when(r.at) + ' · ', el('button', { className: 'link', onclick: () => open('detail', r.by) }, players.find(p => p.uid === r.by)?.name || r.name || r.by), ' · ' + [r.hero, r.place, r.device, 'sürüm ' + r.version].filter(Boolean).join(' · ')),
+        el('p', { className: 'dim' }, when(r.at) + ' · ', el('button', { className: 'link', onclick: () => open('detail', r.by) }, players.find(p => p.uid === r.by)?.name || r.name || r.by), ' · ' + [mailOf(r.by), r.hero, r.place, r.device, 'sürüm ' + r.version].filter(Boolean).join(' · ')),
         el('p', { className: 'say' }, r.text), info,
         r.open ? null : el('p', { className: 'dim' }, 'Çözüldü: ' + (r.doneBy || '-') + ' · ' + when(r.doneAt)),
         el('div', { className: 'row' }, el('button', { className: r.open ? 'main' : '', onclick: mark(r, !r.open) }, r.open ? 'Çözüldü' : 'Yeniden aç'),
