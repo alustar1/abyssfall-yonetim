@@ -3,7 +3,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import { getFirestore, doc, getDocs, setDoc, deleteDoc, collection, collectionGroup, query, orderBy, limit, where, onSnapshot, runTransaction, writeBatch } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
-import { OWN, GOODS, SLOTS, RARITIES, LEGENDS, VERSION } from './catalog.js';
+import { OWN, GOODS, SLOTS, RARITIES, LEGENDS, VERSION } from './catalog.js?v=0943b689';
 
 const fb = initializeApp({
   apiKey: 'AIzaSyAWqFugXE3cPQNL5pj2Txq8WYem8umUjwA',
